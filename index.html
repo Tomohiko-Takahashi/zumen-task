@@ -1118,7 +1118,7 @@ function phaseBanner(p){
 // ---- フィルター(詳細・メンバー工数・ツリー共通) ----
 const FLT0 = { q:'', urg:'', mem:'', zone:'', st:'', band:'', pre:'', chk:'', kind:'', miss:'', star:false };
 const flt = () => Object.assign({}, FLT0, ui.flt || {});
-const fltCount = () => { const f = flt(); return Object.keys(FLT0).filter(k => f[k] && f[k] !== FLT0[k]).length; };
+const fltCount = () => { const f = flt(); return Object.keys(FLT0).filter(k => k !== 'chk' && f[k] && f[k] !== FLT0[k]).length; };
 const fltActive = () => fltCount() > 0;
 function taskMatch(p, tid, cid){
   const t = p.tasks[tid]; if (!t) return false; const f = flt();
@@ -1131,7 +1131,7 @@ function taskMatch(p, tid, cid){
   if (f.band !== '' && f.band != null) { const E = eff(p), b = E.band[tid]; if (f.band === 'none' ? b !== E.M : b !== +f.band) return false; }
   if (f.pre) { const ps = prereqState(p, tid); const k = ps ? ps.kind : null;
     if (f.pre === 'none' && k !== 'none') return false; if (f.pre === 'open' && k !== 'open') return false; if (f.pre === 'any' && k !== 'none' && k !== 'open') return false; }
-  if (f.chk) { const g = gateOf(zoneOf(t)); if (!g) return false; const cs = cid ? [findCont(p, cid)].filter(Boolean) : places(p, tid).map(x => x.c);
+  if (false && f.chk) { const g = gateOf(zoneOf(t)); if (!g) return false; const cs = cid ? [findCont(p, cid)].filter(Boolean) : places(p, tid).map(x => x.c);
     if (!cs.some(c => !zchk(c, g)[f.chk])) return false; }
   if (f.miss) { if (t.done || t.kind !== 'in') return false; const nm = !t.assignee, nh = !(+t.hours > 0);
     if (f.miss === 'any' ? !(nm || nh) : f.miss === 'mem' ? !nm : !nh) return false; }
@@ -1152,7 +1152,6 @@ function fltBar(opts = {}){
     ${sel('st', '状態', [['', 'すべて'], ['open', '未完了'], ['done', '完了']])}
     ${E.M ? sel('band', '期間', [['', 'すべて'], ...E.ms.map((m, k) => [String(k), periodName(E, k) + ' → ◆' + m.name]), ['none', '未定']]) : ''}
     ${sel('pre', '前提', [['', 'すべて'], ['any', '⚠/⏳ 前提が整っていない'], ['none', '⚠ 前提なし'], ['open', '⏳ 前提未了']])}
-    ${sel('chk', '関門の確認', [['', 'すべて'], ['in', '社内確認が未'], ['cl', 'CL確認が未']])}
     ${sel('miss', '記入漏れ', [['', 'すべて'], ['any', '担当なし or 時間0'], ['mem', '担当なし'], ['hrs', '時間0']])}
     <button class="fstar ${f.star ? 'on' : ''}" data-act="fstar" title="★優先のみ">★</button>
     ${n ? `<button class="fclear" data-act="fclear">クリア(${n})</button>` : ''}
