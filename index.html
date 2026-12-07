@@ -756,6 +756,18 @@ em.ok{color:var(--ok)} em.warn{color:#b07a00} em.over{color:var(--accent)}
 .cd.we .dn{color:var(--accent)}
 .cd .dn small{font-size:9.5px;color:var(--mute)}
 .ci{font-size:10.5px;margin:0 3px;padding:1px 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 10%,#fff)}
+.cd{position:relative}
+.mini{display:flex;align-items:center;gap:3px;font-size:10.5px;margin:0 3px;padding:0 3px;border-radius:3px;background:#fff;border:1px dashed #bdb9b0;cursor:grab;min-height:17px}
+.mini input{width:11px;height:11px;margin:0;flex:none;accent-color:#5c5a55}
+.mini .mt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.mini .mt i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;vertical-align:1px}
+.mini .mx{border:none;background:none;color:var(--mute);font-size:11px;padding:0 1px;cursor:pointer;opacity:0;flex:none} .mini:hover .mx{opacity:1}
+.mini.done .mt{text-decoration:line-through;color:var(--mute)} .mini.done{border-style:dotted;opacity:.7}
+.mini.dragging{opacity:.4}
+.cd.mdrop{outline:2px solid var(--ink);outline-offset:-2px}
+.madd{position:absolute;right:3px;bottom:3px;width:17px;height:17px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--sub);font-size:12px;line-height:14px;padding:0;cursor:pointer;opacity:0;transition:opacity .1s}
+.cd:hover .madd{opacity:.8} .madd:hover{opacity:1!important;background:var(--ink);color:#fff;border-color:var(--ink)}
+.cd.out .madd{display:none}
 .ci.ms{background:var(--c);color:#fff;font-weight:600;border-left:0}
 .ci.od{color:var(--accent);background:var(--accent-s)}
 .ci.mtg{border-radius:9px;border-left:0;border:1px solid var(--c);background:#fff}
@@ -2565,6 +2577,12 @@ function periodStats(p, E, k){
   const ext = placedIds(p).filter(i => E.band[i] === k && T[i].kind === 'ext' && !T[i].done).length;
   return { ids, total, rem, av, mem, un, ext, ratio: av ? rem / av : (rem ? Infinity : 0), pct: progressOf(p, placedIds(p).filter(i => E.band[i] === k)) };
 }
+/* ミニタスク:カレンダーに載せるだけの小さな用事(工数・期間の集計には入れない) */
+function miniHTML(p, ds, cm){
+  return (p.minis || []).filter(x => x.date === ds && (!cm || !x.mem || x.mem === cm)).map(x => { const m = x.mem ? member(x.mem) : null;
+    return `<div class="mini ${x.done ? 'done' : ''}" data-mid="${x.id}" draggable="true" title="${esc(x.title)}${m ? '(' + esc(m.name) + ')' : ''}\nクリックでメニュー・ドラッグで日付を移動">
+      <input type="checkbox" data-act="mdone" ${x.done ? 'checked' : ''}><span class="mt" data-act="mmenu">${m ? `<i style="background:${m.color}"></i>` : ''}${esc(x.title)}</span><button class="mx" data-act="mdel" title="削除">×</button></div>`; }).join('');
+}
 function renderCalendar(){
   const p = P(), app = $('#app'), E = eff(p), T = p.tasks, t0 = today0();
   const sc = app.firstElementChild ? app.firstElementChild.scrollTop : 0;
@@ -2629,11 +2647,13 @@ function renderCalendar(){
       const prevK = periodOfDay(p, E, new Date(y, mo - 1, dd - 1));
       const showLbl = k >= 0 && (k !== prevK || (lead + dd - 1) % 7 === 0 || dd === 1);
       const capd = cm ? dayHours(p, cm, d) : dayCap(d);
-      cells.push(`<div class="cd ${w === 0 || w === 6 ? 'we' : ''} ${ds === ymd(t0) ? 'today' : ''} ${d < t0 ? 'past' : ''}">
+      cells.push(`<div class="cd ${w === 0 || w === 6 ? 'we' : ''} ${ds === ymd(t0) ? 'today' : ''} ${d < t0 ? 'past' : ''}" data-ds="${ds}">
         ${k >= 0 ? `<div class="strip" style="--c:${col}" data-act="review" data-k="${k}">${showLbl ? `<span>${esc(periodName(E, k))}${st[k].av || st[k].rem ? ` <em class="${cls(st[k].ratio)}">${st[k].av ? Math.round(st[k].ratio * 100) + '%' : ''}</em>` : ''}</span>` : ''}</div>` : '<div class="strip none"></div>'}
         <div class="dn">${dd}${capd && d >= t0 ? `<small title="${cm ? 'この日に' + esc(member(cm).name) + 'さんが図面作業に使える時間(実動)' : 'この日にメンバー全員が図面作業に使える時間(実動)の合計'}">${fmtH(r1(capd))}h</small>` : ''}</div>
         ${workBars(ds, d, (lead + dd - 1) % 7 === 0 || dd === 1)}
         ${(items[ds] || []).join('')}
+        ${miniHTML(p, ds, cm)}
+        <button class="madd" data-act="madd" data-ds="${ds}" title="この日にミニタスクを追加">＋</button>
       </div>`);
     }
     return `<section class="calm"><h3>${y}年 ${mo}月 <small>${wdInMonth(key)}営業日 ・ 全員で ${fmtH(S.members.reduce((a, m) => a + monthHours(p, m.id, key), 0))}h</small></h3>
@@ -2651,7 +2671,7 @@ function renderCalendar(){
       ${fltBar({ noMember: true })}` : ''}
     ${E.M ? `<div class="sec" style="margin-top:0">期間ごとの工数(その期間に付いた作業の残り工数 / 本日以降にその期間で使える時間)</div>
       <div class="pcards">${cards}${noBand ? `<div class="pcard" style="--c:${NOBAND}"><div class="pn">締切未定</div><div class="pr">期間に属さない作業</div><div class="pb"><b>${fmtH(noBand)}h</b> <small>残り</small></div><div class="pf">ツリーで期間に振り分けてください</div></div>` : ''}</div>` : '<div class="note">「締切・期間を設定」で締切と期間を登録すると、期間ごとの工数とカレンダー上の帯が表示されます。</div>'}
-    <div class="note" style="max-width:1100px">帯=期間(%はその期間の負荷)、◆=締切。日付の右の小さな数字は、その日にメンバー全員がこのプロジェクトに使える時間の合計です。カードや帯をクリックすると計画レビューを開きます。</div>
+    <div class="note" style="max-width:1100px">帯=期間(%はその期間の負荷)、◆=締切、点線の枠=ミニタスク(日付にマウスを乗せて右下の＋で追加。工数には入りません)。日付の右の小さな数字は、その日にメンバー全員がこのプロジェクトに使える時間の合計です。カードや帯をクリックすると計画レビューを開きます。</div>
     ${cal}
   </div>`;
   app.firstElementChild.scrollTop = sc;
@@ -3545,6 +3565,18 @@ document.addEventListener('click', e => {
     case 'showlinks': ui.showLinks = a.checked; saveUi(); return render();
     case 'dmode': ui.dmode = a.dataset.v; saveUi(); return render();
     case 'lunit': ui.lunit = a.dataset.v; saveUi(); return render();
+    case 'madd': { const ds = a.dataset.ds, dt = parseD(ds); return prompt2('ミニタスクを追加', `${dt.getMonth() + 1}/${dt.getDate()} の用事(カレンダーに表示するだけで、工数には入りません)`, '', v => { if (!v) return; p.minis = p.minis || []; p.minis.push({ id: uid(), date: ds, title: v, done: false, mem: ui.calMem || '' }); commit(); }); }
+    case 'mdone': { const x = (p.minis || []).find(y => y.id === a.closest('[data-mid]').dataset.mid); if (!x) return; x.done = a.checked; return commit(); }
+    case 'mdel': { const id = a.closest('[data-mid]').dataset.mid, x = (p.minis || []).find(y => y.id === id); p.minis = p.minis.filter(y => y.id !== id); commit(); return toast(`「${trunc(x.title, 14)}」を削除しました。⌘/Ctrl+Z で元に戻せます`); }
+    case 'mmenu': { const x = (p.minis || []).find(y => y.id === a.closest('[data-mid]').dataset.mid); if (!x) return;
+      return openMenu(a, [{ head: trunc(x.title, 18) },
+        { label: '名前を変更…', run: () => prompt2('ミニタスクの名前', '', x.title, v => { if (v) { x.title = v; commit(); } }) },
+        { label: '日付を変更…', run: () => prompt2('ミニタスクの日付', 'YYYY-MM-DD(カレンダー上でドラッグしても移動できます)', x.date, v => { if (v && parseD(v)) { x.date = ymd(parseD(v)); commit(); } }) },
+        '-', { head: '担当(色の点で表示)' },
+        { label: `${!x.mem ? '✓ ' : '　'}なし`, run: () => { x.mem = ''; commit(); } },
+        ...S.members.map(m => ({ label: `${x.mem === m.id ? '✓ ' : '　'}${m.name}`, run: () => { x.mem = m.id; commit(); } })),
+        '-', { label: x.done ? '未完了に戻す' : '完了にする', run: () => { x.done = !x.done; commit(); } },
+        { label: '削除', run: () => { p.minis = p.minis.filter(y => y.id !== x.id); commit(); } }]); }
     case 'lboard': { const r = a.closest('[data-cid]'); return openBoard(r.dataset.did, r.dataset.cid); }
     case 'floword': ui.flowOrd = a.checked; saveUi(); return render();
     case 'fmiss': ui.flt = Object.assign(flt(), { miss: flt().miss ? '' : 'any' }); saveUi(); return render();
@@ -3736,6 +3768,11 @@ handleOAuth().then(() => {
     else openUnlock();
   }
 });
+document.addEventListener('dragstart', e => { const m = e.target.closest && e.target.closest('.mini'); if (!m) return; e.dataTransfer.setData('text/zt-mini', m.dataset.mid); e.dataTransfer.effectAllowed = 'move'; m.classList.add('dragging'); });
+document.addEventListener('dragend', e => { $$('.mini.dragging,.cd.mdrop').forEach(x => x.classList.remove('dragging', 'mdrop')); });
+document.addEventListener('dragover', e => { const c = e.target.closest && e.target.closest('.cd[data-ds]'); if (!c || !e.dataTransfer.types.includes('text/zt-mini')) return; e.preventDefault(); $$('.cd.mdrop').forEach(x => x !== c && x.classList.remove('mdrop')); c.classList.add('mdrop'); });
+document.addEventListener('drop', e => { const c = e.target.closest && e.target.closest('.cd[data-ds]'), id = e.dataTransfer.getData('text/zt-mini'); if (!c || !id) return; e.preventDefault();
+  const p = P(), x = (p.minis || []).find(y => y.id === id); if (x && x.date !== c.dataset.ds) { x.date = c.dataset.ds; commit(); } });
 </script>
 </body>
 </html>
