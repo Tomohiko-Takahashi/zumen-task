@@ -1,7 +1,7 @@
 # ZUMEN TASK — 開発・レビューのルール
 
 図面リストをベースにした、建築実施設計のタスク管理アプリ。
-`index.html` 1ファイル構成で GitHub Pages(https://tomohiko-takahashi.github.io/zumen-task/)に公開し、データはDropbox(アプリフォルダ `Zumen-Task_TATNOA/zumentask/data.json`)でチーム共有している。
+`index.html` 1ファイル構成で GitHub Pages(https://tomohiko-takahashi.github.io/zumen-task/)に公開し、データはDropbox(アプリフォルダ `Zumen-Task_TAKAHASHI/zumentask/data.json`)でチーム共有している。
 
 ## アプリの目的(判断の軸)
 機能の追加・削除・修正は、必ずこの3つに照らして判断する。どれにも寄与しない機能は削る候補にする。
