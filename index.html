@@ -3412,12 +3412,27 @@ function openUnlock(){
     [{ label: 'ローカルだけで使う', cls: 'left', run(){ lsSet('zumentask.localonly', '1'); } }, { label: '接続', cls: 'pri', run(bg){ tryUnlock(bg); return false; } }],
     { mount(bg){ $('#upw', bg).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) tryUnlock(bg); }); } });
 }
+const TEAM_SEEN = 'zumentask.team';   // 最後に取り込んだ team.js の中身
 async function unlockWith(pw){
   const c = await decryptCfg(ENC, pw);   // パスコードが違うと例外
-  Object.assign(cfg, { appKey: c.appKey, refresh: c.refresh, path: c.path || cfg.path, token: '' }); saveCfg(); lsSet('zumentask.localonly', '');
+  Object.assign(cfg, { appKey: c.appKey, refresh: c.refresh, path: c.path || cfg.path, token: '' }); saveCfg(); lsSet('zumentask.localonly', ''); lsSet(TEAM_SEEN, ENC);
   access = { tok: null, exp: 0 }; rev = null; dirty = false;
   toast('チームのDropboxに接続しました');
   await sync(true);
+}
+// team.js の接続先が変わったら(Dropboxのアカウントを移したとき など)、このブラウザも新しい接続先に切り替える
+async function followTeam(){
+  if (!ENC || !TEAM_PASS || lsGet('zumentask.localonly') || lsGet(TEAM_SEEN) === ENC) return;
+  try {
+    const c = await decryptCfg(ENC, TEAM_PASS);
+    if (c.refresh !== cfg.refresh || c.appKey !== cfg.appKey) {
+      if (dirty) await sync();   // 送っていない変更があれば、先に元の保存先へ送る
+      Object.assign(cfg, { appKey: c.appKey, refresh: c.refresh, path: c.path || cfg.path, token: '' }); saveCfg();
+      access = { tok: null, exp: 0 }; rev = null;
+      toast('チームの新しい保存先に接続しました');
+    }
+    lsSet(TEAM_SEEN, ENC);
+  } catch(e) { /* 読めないときは今の接続のまま */ }
 }
 async function tryUnlock(bg){
   const pw = $('#upw', bg).value; if (!pw) return;
@@ -3532,7 +3547,7 @@ async function handleOAuth(){
     const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ code, grant_type: 'authorization_code', code_verifier: pk.ver, client_id: cfg.appKey, redirect_uri: location.origin + location.pathname }) });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json(); cfg.refresh = j.refresh_token; cfg.token = ''; access = { tok: j.access_token, exp: Date.now() + j.expires_in * 1000 }; saveCfg();
-    lsSet('zumentask.pkce', ''); rev = null; dirty = true;
+    lsSet('zumentask.pkce', ''); lsSet(TEAM_SEEN, ENC); rev = null; dirty = true;
     toast('Dropboxと連携しました'); sync(true);
   } catch(e) { toast('Dropbox連携に失敗しました'); }
 }
@@ -3763,7 +3778,7 @@ window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; })
 lsSet('zumentask.lastpid', cur.pid);
 render(); setStatus();
 handleOAuth().then(() => {
-  if (syncEnabled() && !qs.get('code')) sync();
+  if (syncEnabled() && !qs.get('code')) followTeam().then(sync);
   else if (!syncEnabled() && ENC && !lsGet('zumentask.localonly')) {
     if (TEAM_PASS) unlockWith(TEAM_PASS).catch(() => openUnlock());   // パスコード埋め込み済み:自動接続
     else openUnlock();
